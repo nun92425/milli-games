@@ -18,6 +18,23 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="cursor.css">
 <script>var OLD_BASE="https://milli-games.onrender.com";var NEW_BASE="https://milli-games.pages.dev";(function(){if(location.hostname.indexOf("onrender.com")!==-1){var ua=navigator.userAgent||"";var isCrawler=/bot|crawler|spider|facebookexternalhit|Twitterbot|Slackbot|Discordbot|LinkedInBot|WhatsApp|Slack/i.test(ua);if(!isCrawler){location.replace(location.href.replace(OLD_BASE,NEW_BASE));}}})();</script>
+  <!-- お正月装飾の表示判定（2027/1/1〜1/31 JST） ?newyear=1 でプレビュー -->
+  <script>
+  (function () {
+    try {
+      var p = new URLSearchParams(location.search).get("newyear");
+      var on;
+      if (p === "1" || p === "on" || p === "preview") on = true;
+      else if (p === "0" || p === "off") on = false;
+      else {
+        var n = new Date(Date.now() + 9 * 60 * 60 * 1000);
+        on = n.getUTCFullYear() === 2027 && n.getUTCMonth() === 0 && n.getUTCDate() >= 1 && n.getUTCDate() <= 31;
+      }
+      if (on) document.documentElement.classList.add("newyear-2027");
+      window.__newyear2027 = on;
+    } catch (e) {}
+  })();
+  </script>
 </head>
 <body>
 <div id="migration-banner" style="background:#ffeb3b;color:#000;text-align:center;padding:8px 12px;font-size:14px;z-index:9999;position:relative;border-bottom:1px solid #e6c200;">移行しました: 新サイトはこちら → <a href="https://milli-games.pages.dev" style="color:#000;font-weight:bold;text-decoration:underline;">https://milli-games.pages.dev</a></div>
@@ -28,12 +45,17 @@
     <div class="blob blob-1"></div>
     <div class="blob blob-2"></div>
     <div class="blob blob-3"></div>
+    <!-- お正月装飾（?newyear=1 または 2027/1/1〜1/31 に表示） -->
+    <div id="newyear-decor" aria-hidden="true">
+      <div class="ny-sun"></div>
+      <div class="ny-petals"></div>
+    </div>
   </div>
 
   <!-- ヘッダー（固定） -->
   <header id="header" class="glass">
     <div id="header-inner">
-      <div id="header-logo"><img src="images/rogo.png" alt="Milli Games"></div>
+      <div id="header-logo"><img src="images/rogo.png" alt="Milli Games"><span id="newyear-badge">2027 新春</span></div>
       <div id="header-actions">
         <button id="profile-btn" class="icon-btn" aria-label="プロフィール">
           <span id="profile-header-icon" class="profile-header-icon" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="profile-header-icon-default"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg></span>
@@ -62,6 +84,11 @@
 
       <!-- ホーム画面 -->
       <div id="home-view">
+        <!-- お正月のご挨拶（?newyear=1 または 2027/1/1〜1/31 に表示） -->
+        <section id="newyear-greeting" aria-label="新年のご挨拶">
+          <p class="ny-greeting-title"><span aria-hidden="true">🎍</span> あけましておめでとうございます</p>
+          <p class="ny-greeting-text">2027年もMilli Gamesをよろしくお願いします。</p>
+        </section>
         <section id="carousel-section" aria-label="ゲーム一覧">
           <div id="carousel-container">
             <div id="carousel-track" role="list"></div>
