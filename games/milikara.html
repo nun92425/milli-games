@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>ミリカラ！ - ボルケーの！ | Milli Games</title>
+  <meta name="description" content="音ノ瀬らこ『ボルケーの！』で遊べる、マイク音程判定のWebカラオケ。歌って、採点して、シェアしよう！">
+  <meta property="og:title" content="ミリカラ！ - ボルケーの！">
+  <meta property="og:description" content="音ノ瀬らこ『ボルケーの！』で遊べる、マイク音程判定のWebカラオケ。歌って、採点して、シェアしよう！">
+  <meta property="og:image" content="https://milli-games.pages.dev/images/ogp.png">
+  <meta property="og:url" content="https://milli-games.pages.dev/games/milikara.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Milli Games">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#fff8f3">
+  <link rel="icon" href="../images/icon/favicon.ico" sizes="any">
+  <link rel="icon" href="../images/icon/192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="../images/icon/192.png" sizes="192x192">
+  <link rel="apple-touch-icon" href="../images/icon/518.png" sizes="518x518">
+  <link rel="stylesheet" href="../cursor.css">
+  <link rel="stylesheet" href="milikara/milikara.css">
+</head>
+<body>
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="loading-logo">ミリカラ！</div>
+    <div class="loading-spinner" aria-hidden="true"></div>
+    <div class="loading-text">NOW LOADING</div>
+  </div>
+
+  <div class="app-bg" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+    <span class="floating-note note-a">♪</span>
+    <span class="floating-note note-b">♫</span>
+    <span class="floating-note note-c">♪</span>
+  </div>
+
+  <header class="topbar">
+    <a href="../index.html" class="topbar-brand" aria-label="Milli Games ホーム">
+      <img src="../images/rogo.png" alt="Milli Games">
+    </a>
+    <span class="topbar-divider" aria-hidden="true"></span>
+    <a href="milikara.html" class="topbar-game" aria-label="ミリカラ！">
+      <img src="../images/games/rogo/milikara-rogo.svg" alt="ミリカラ！">
+    </a>
+    <a href="../index.html" class="topbar-exit" aria-label="ゲームを閉じる">✕</a>
+  </header>
+
+  <main class="app">
+    <!-- ========================= ホーム ========================= -->
+    <section class="screen screen-home is-active" id="screen-home" aria-labelledby="home-title">
+      <div class="home-scroll">
+        <div class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-dot"></span> MILLI KARAOKE</p>
+            <h1 id="home-title">ミリカラ<span class="accent">！</span></h1>
+            <p class="hero-lead">
+              音ノ瀬らこ「ボルケーの！」を歌って、<br class="sp-only">あなたのいちばんを決めよう。
+            </p>
+            <div class="hero-tags">
+              <span class="pill pill-hot">収録曲 01</span>
+              <span class="pill" id="mode-pill">練習モード</span>
+              <span class="pill pill-mint" id="mic-pill">マイク未接続</span>
+            </div>
+          </div>
+
+          <div class="hero-art" aria-hidden="true">
+            <div class="art-ring"></div>
+            <div class="art-disc">
+              <img src="../images/talents/rako.webp" alt="">
+            </div>
+            <div class="art-bars">
+              <i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <div class="art-sticker">
+              <span class="sticker-dot"></span> 歌唱OK
+            </div>
+          </div>
+        </div>
+
+        <div class="song-panel glass">
+          <div class="song-jacket">
+            <img src="../images/talents/rako.webp" alt="音ノ瀬らこ">
+            <span class="jacket-badge">01</span>
+          </div>
+          <div class="song-meta">
+            <span class="song-kicker">SET LIST</span>
+            <h2>ボルケーの！</h2>
+            <p>音ノ瀬らこ</p>
+            <div class="song-facts">
+              <span>BPM 200</span>
+              <span>約26秒</span>
+              <span>歌詞10行</span>
+            </div>
+          </div>
+          <div class="song-eq" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+
+        <div class="status-row">
+          <div class="status-card" id="mic-card">
+            <span class="status-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="2.5" width="6" height="11" rx="3"></rect>
+                <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"></path>
+              </svg>
+            </span>
+            <div>
+              <span class="status-label">MICROPHONE</span>
+              <strong id="mic-status">マイク未接続</strong>
+            </div>
+          </div>
+          <div class="status-card" id="chart-card">
+            <span class="status-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="8.5"></circle>
+                <circle cx="12" cy="12" r="4.5"></circle>
+                <circle cx="12" cy="12" r="1"></circle>
+              </svg>
+            </span>
+            <div>
+              <span class="status-label">SCORING</span>
+              <strong id="chart-status">練習モード</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="action-stack">
+          <button class="btn btn-primary btn-main" id="btn-start" type="button">
+            <span class="btn-main-label">うたう！</span>
+            <span class="btn-main-sub" id="start-sub">マイクなしでも練習できます</span>
+          </button>
+          <button class="btn btn-ghost" id="btn-mic" type="button">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2.5" width="6" height="11" rx="3"></rect>
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"></path>
+            </svg>
+            <span id="btn-mic-label">マイクを許可する</span>
+          </button>
+        </div>
+
+        <p class="notice" id="mode-notice">
+          いまは音程データ準備中のため、採点なしの練習モードです。マイクを許可すると、いまの声の高さがリアルタイムで表示されます。
+        </p>
+
+        <div class="home-grid">
+          <details class="info-card glass">
+            <summary>あそびかた</summary>
+            <div class="info-body">
+              <ol>
+                <li><b>マイクを許可</b>して、イヤホンをつなぐのがおすすめ。</li>
+                <li>「うたう！」で曲がスタート。歌詞に合わせて歌おう。</li>
+                <li>音程データが入ると、音程の正確さで<b>採点</b>できるようになります。</li>
+              </ol>
+              <p style="margin-top:6px;">※ 採点モードは音程データ公開後に解禁予定です。</p>
+            </div>
+          </details>
+
+          <details class="info-card glass" id="settings-card">
+            <summary>マイク設定</summary>
+            <div class="info-body">
+              <div class="setting-row">
+                <label for="sens-slider">マイク感度</label>
+                <output id="sens-value" for="sens-slider">0.012</output>
+                <input type="range" id="sens-slider" min="0.004" max="0.05" step="0.001" value="0.012">
+              </div>
+              <div class="setting-row">
+                <label for="offset-slider">表示オフセット</label>
+                <output id="offset-value" for="offset-slider">0ms</output>
+                <input type="range" id="offset-slider" min="-300" max="300" step="10" value="0">
+              </div>
+              <div class="setting-row">
+                <label for="volume-slider">音量</label>
+                <output id="volume-value" for="volume-slider">90%</output>
+                <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="0.9">
+              </div>
+              <div class="mic-monitor" id="mic-monitor">
+                <div class="mic-monitor-head">
+                  <span>マイクテスト</span>
+                  <strong id="monitor-note">--</strong>
+                </div>
+                <div class="mic-level"><i id="monitor-level"></i></div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="credits">
+          <p>歌・インスト：音ノ瀬らこ「ボルケーの！」</p>
+          <p>
+            <a href="https://www.youtube.com/watch?v=vY2U25oudsA" target="_blank" rel="noopener noreferrer">公式動画はこちら</a>
+            ・Milli Games 非公式ファンポータル
+          </p>
+          <p>音源・歌詞は公式素材を使用しています。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================= ゲーム ========================= -->
+    <section class="screen screen-game" id="screen-game" aria-label="ミリカラ プレイ画面">
+      <div class="game-shell">
+        <div class="game-hud">
+          <button class="round-btn" id="btn-quit" type="button" aria-label="曲をやめる">←</button>
+          <div class="hud-stats">
+            <div class="hud-stat"><span>SCORE</span><strong id="hud-score">0</strong></div>
+            <div class="hud-stat"><span>ACC</span><strong id="hud-acc">--</strong></div>
+            <div class="hud-stat"><span>COMBO</span><strong id="hud-combo">0</strong></div>
+          </div>
+          <button class="round-btn" id="btn-pause" type="button" aria-label="一時停止">II</button>
+        </div>
+
+        <div class="stage">
+          <div class="stage-head">
+            <div class="now-playing">
+              <span class="eq-mini" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <div>
+                <strong>ボルケーの！</strong>
+                <span>音ノ瀬らこ</span>
+              </div>
+            </div>
+            <span class="stage-mode" id="stage-mode">練習</span>
+          </div>
+
+          <div class="note-lane" id="note-lane">
+            <canvas id="note-canvas" aria-hidden="true"></canvas>
+            <div class="lane-vignette" aria-hidden="true"></div>
+            <div class="lane-now" aria-hidden="true"></div>
+            <div class="lane-guide" id="lane-guide">音程データ準備中</div>
+          </div>
+
+          <div class="lyrics">
+            <p class="lyric-prev" id="lyric-prev"></p>
+            <p class="lyric-current" id="lyric-current">♪</p>
+            <p class="lyric-next" id="lyric-next"></p>
+            <div class="lyric-progress" aria-hidden="true"><i id="lyric-progress"></i></div>
+          </div>
+
+          <div class="pitch-panel">
+            <div class="pitch-note">
+              <span class="pitch-note-name" id="pitch-note">--</span>
+              <span class="pitch-note-oct" id="pitch-oct"></span>
+            </div>
+            <div class="pitch-meter">
+              <div class="pitch-meter-track">
+                <span class="pitch-needle" id="pitch-needle"></span>
+              </div>
+              <div class="pitch-caption" id="pitch-caption">マイクに向かって歌ってね</div>
+            </div>
+            <div class="pitch-target">
+              <span>TARGET</span>
+              <strong id="pitch-target">--</strong>
+            </div>
+          </div>
+
+          <div class="progress-row">
+            <span id="time-now">0:00</span>
+            <div class="progress" aria-hidden="true"><i id="progress-fill"></i></div>
+            <span id="time-total">0:26</span>
+          </div>
+
+          <div class="judge-flash" id="judge-flash" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="pause-overlay" id="pause-overlay" hidden>
+        <div class="pause-card glass">
+          <p class="eyebrow"><span class="eyebrow-dot"></span> PAUSE</p>
+          <h2>ひとやすみ</h2>
+          <button class="btn btn-primary" id="btn-resume" type="button">つづける</button>
+          <button class="btn btn-ghost" id="btn-pause-quit" type="button">やめる</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================= リザルト ========================= -->
+    <section class="screen screen-result" id="screen-result" aria-labelledby="result-title">
+      <div class="result-scroll">
+        <p class="eyebrow" id="result-eyebrow"><span class="eyebrow-dot"></span> RESULT</p>
+        <h1 class="result-title" id="result-title">おつかれさま！</h1>
+        <p class="result-song">ボルケーの！ / 音ノ瀬らこ</p>
+
+        <div class="rank-medal" id="rank-medal">
+          <span class="rank-label">RANK</span>
+          <strong class="rank-letter" id="rank-letter">S</strong>
+        </div>
+
+        <div class="result-score" id="result-score-wrap">
+          <span id="result-score">0</span><small>点</small>
+        </div>
+
+        <div class="result-stats">
+          <div><span>ACCURACY</span><strong id="result-acc">--</strong></div>
+          <div><span>MAX COMBO</span><strong id="result-combo">--</strong></div>
+          <div><span>PERFECT</span><strong id="result-perfect">--</strong></div>
+          <div><span>MISS</span><strong id="result-miss">--</strong></div>
+        </div>
+
+        <p class="result-note" id="result-note"></p>
+
+        <div class="result-actions">
+          <button class="btn btn-primary" id="btn-retry" type="button">もう一度</button>
+          <button class="btn btn-ghost" id="btn-home" type="button">ホームへ</button>
+        </div>
+
+        <div class="share-row">
+          <button class="btn btn-small" id="btn-save" type="button">画像保存</button>
+          <button class="btn btn-small" id="btn-share" type="button">共有</button>
+          <button class="btn btn-small btn-x" id="btn-x" type="button">Xでポスト</button>
+        </div>
+
+        <p class="result-credit">音ノ瀬らこ「ボルケーの！」 / Milli Games</p>
+        <canvas id="share-canvas" width="1080" height="1350" hidden></canvas>
+      </div>
+    </section>
+  </main>
+
+  <audio id="audio" src="milikara/audio/volkeno_inst.mp3" preload="auto"></audio>
+
+  <script src="milikara/volkeno-data.js"></script>
+  <script src="milikara/milikara.js"></script>
+
+  <!-- ========== Firebase 連携（本番サイトと共通。必ずこの順で読み込む） ========== -->
+  <script src="../cursor.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="../firebase-config.js"></script>
+  <script src="../firebase-init.js"></script>
+</body>
+</html>

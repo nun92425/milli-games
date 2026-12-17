@@ -178,6 +178,17 @@ window.addEventListener("beforeinstallprompt", function (e) {
 })();
 const games = [
   {
+    id: 9,
+    title: "ミリカラ！",
+    description: "音ノ瀬らこ「ボルケーの！」を歌って採点しよう。\n\nマイクに向かって歌うだけ。音程の正確さとコンボでスコアが決まる。\n音程データ準備中は、いまの声の高さを確認できる練習モードで遊べます。\n\n歌って、決めて、シェアしよう。",
+    image: "images/games/icon/milikara-icon.png",
+    points: 120,
+    exp: "x1.2",
+    tags: ["おすすめ", "新着"],
+    link: "games/milikara.html",
+    devOnly: true
+  },
+  {
     id: 8,
     title: "Milli Pulse",
     description: "ミリプロの音楽を、リズムに乗せて楽しもう。\n\nお気に入りの楽曲をプレイして、最高スコアを目指そう。\n刻んだリズムと積み重ねたスコアが、あなたの「推し活」の記録になる。\n\n音楽を聴く。\nリズムを刻む。\n推しへの想いを、Pulseに。",
@@ -797,9 +808,10 @@ el.indicators.addEventListener("click", function (e) {
 // 全ゲーム画面切り替え
 function renderAllGamesTable() {
   var filter = state.allGamesFilter;
+  var visibleGames = getFilteredGames();
   var filtered = filter === "すべて"
-    ? games
-    : games.filter(function (g) { return g.tags.indexOf(filter) !== -1; });
+    ? visibleGames
+    : visibleGames.filter(function (g) { return g.tags.indexOf(filter) !== -1; });
   var html = "";
   for (var i = 0; i < filtered.length; i++) {
     html += createCardHTML(filtered[i]);
