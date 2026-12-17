@@ -1095,9 +1095,35 @@ window.addEventListener("resize", function () {
 });
 
 // ============================================
+// お正月装飾（花びら）
+// ============================================
+function initNewYearDecoration() {
+  if (!document.documentElement.classList.contains("newyear-2027")) return;
+
+  var layer = document.querySelector("#newyear-decor .ny-petals");
+  if (!layer) return;
+
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) return;
+
+  var count = window.innerWidth < 600 ? 8 : 14;
+  for (var i = 0; i < count; i++) {
+    var petal = document.createElement("span");
+    petal.className = "ny-petal";
+    petal.style.left = (Math.random() * 100).toFixed(1) + "%";
+    petal.style.animationDuration = (9 + Math.random() * 8).toFixed(1) + "s";
+    petal.style.animationDelay = (-Math.random() * 12).toFixed(1) + "s";
+    petal.style.setProperty("--ny-drift", (Math.random() * 90 - 45).toFixed(0) + "px");
+    petal.style.setProperty("--ny-scale", (0.55 + Math.random() * 0.65).toFixed(2));
+    layer.appendChild(petal);
+  }
+}
+
+// ============================================
 // 初期化
 // ============================================
 (function init() {
+  initNewYearDecoration();
   generateCards();
   updateCarousel(0, false);
   startAutoPlay();
