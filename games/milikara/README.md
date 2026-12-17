@@ -1,40 +1,47 @@
-# milikara データ置き場
+# ミリカラ！ データ置き場
 
-このフォルダに曲データを置きます。`games/milikara.html` の `SONGS` 配列から参照されます。
+`games/milikara.html` と `games/milikara/milikara.js` が読み込む、楽曲「ボルケーの！」（音ノ瀬らこ）のデータです。
 
-## 置き方
+## ファイル構成
 
 ```
 games/milikara/
-  audio/kawibawibo_inst.mp3   # 公式インスト音源（mp3/wav/ogg）
-  lrc/kawibawibo.lrc          # 歌詞
-  pitch/kawibawibo.json       # 正解ピッチ
+  milikara.js            # ゲーム本体（採点・歌詞同期・共有）
+  milikara.css           # 見た目
+  volkeno-data.js        # 曲メタデータ・歌詞タイミング・notes（102音）
+  volkeno_melody.mid     # 耳コピMIDI原本（Noteflight書き出し）
+  audio/volkeno_inst.mp3 # 公式インスト音源
 ```
 
-`milikara.html` の `SONGS` 配列でパスを指定:
+## notes の形式
+
+`volkeno-data.js` の `window.MILIKARA_SONG.notes` に `{ t, d, midi }` の配列で書きます。
+
 ```js
-{ id:"kawibawibo", title:"カウィバウィボ", artist:"音ノ乃のの", audio:"milikara/audio/kawibawibo_inst.mp3", lrcText: null, pitch: [...] }
+{ t: 1.35, d: 0.30, midi: 65 }
 ```
 
-`lrcText` が null の場合は `fetch` で `lrc/*.lrc` を読み込みます（同一オリジン）。
+* `t`: 音源上の開始秒
+* `d`: 長さ（秒）
+* `midi`: 音程（60 = C4）
 
-## LRCの作り方
+`chartStatus` が `"ready"` かつ `notes` が1件以上あるとき採点モードが使えます。`"pending"` の場合は練習モードのみです。
 
-```
-[00:12.30]カウィバウィボ
-[00:15.10]踊りだす魔法
-```
+## MIDI 原本から notes を作り直す
 
-* Audacityや https://lrc-maker.github.io/ でタイムコードを打つ
-* `tools/lrc2json.js` のコメント参照
-
-## ピッチJSONの作り方
-
-```json
-[ { "t": 12.30, "d": 0.8, "midi": 60 }, ... ]
+```sh
+npm install midi-file-parser
+node tools/noteflight2pitch.js games/milikara/volkeno_melody.mid --bpm 100 > notes.json
 ```
 
-* `t`: 開始秒, `d`: 長さ秒, `midi`: 60=C4
-* `tools/midi2pitch.js` でMIDIから変換、または `tools/lrc2json.js` で生成
+出力された配列を `volkeno-data.js` の `notes` に貼り付けます（現在の102音と一致することを確認済み）。
 
-詳しくは `tools/` 内のスクリプトのコメントを参照。
+注意点:
+
+* MIDI内のテンポメタは 30→120 BPM ですが、音符グリッドと歌詞の位置は **100 BPM** 換算で公式インストに一致します（`--bpm 100`）。
+* Note Off が音符長の約90%で書かれているため、`--grid 60`（16分音符 = 0.15秒）へ切り上げて長さを揃え、次の音の開始位置で頭打ちにしています。
+* 音源は先頭に1.2秒の無音があり、BPM 200 の音楽が始まります。`notes` の `t` は音源の秒にそのまま対応するため `offset` は 0 です。
+
+## 歌詞
+
+歌詞は公式歌詞PDFの10行を `lyrics` に `{ t, end, text }` で入れています。行の切り替えは次の行の開始位置で行い、最終行のみ余韻を0.3秒残します。MIDIには歌詞メタイベントがないため、フレーズ構造（イントロ → 4.8秒×3セクション → 間奏 → 最終行）に合わせてタイミングを設定しています。

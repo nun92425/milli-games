@@ -7,8 +7,10 @@
      { t: 開始秒, d: 長さ秒, midi: 音程(60 = C4) }
 
    MIDI から作る場合:
-     node tools/midi2pitch.js melody.mid
+     node tools/noteflight2pitch.js melody.mid --bpm 100
      → 出力された JSON の配列を notes に貼り付け
+     （この曲のMIDIはテンポメタとNote Off長にクセがあるため
+       tools/midi2pitch.js ではなく noteflight2pitch.js を使う）
 
    タイミングについて:
      この音源は 1.2 秒の無音のあと、BPM 200 の音楽が始まります。
