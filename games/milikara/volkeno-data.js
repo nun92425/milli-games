@@ -54,7 +54,8 @@ window.MILIKARA_SONG = {
     { t: 18.0, end: 23.7, text: "はい、ちゃんとできたらもう一回！" }
   ],
 
-  // 耳コピMIDI（Noteflight書き出し）を100 BPM換算で変換したもの。
+  // 耳コピMIDI（Noteflight書き出し・原本: games/milikara/volkeno_melody.mid）を
+  // 100 BPM換算で変換したもの。
   // MIDI内のテンポメタは30→120 BPMだったが、歌詞の各行の開始位置と
   // 音符グリッドが100 BPMで一致するため、100 BPMとして秒に変換している。
   // 音符の長さは16分音符グリッド（0.15秒）に丸めてある。
