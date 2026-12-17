@@ -243,7 +243,7 @@
 
     el.modeNotice.classList.toggle("is-ready", ready);
     el.modeNotice.textContent = ready
-      ? "音程データが入りました。マイクを許可すると採点モードで歌えます。"
+      ? "マイクを許可すると採点モードで歌えます。マイクなしでも音程の練習ができます。"
       : "いまは音程データ準備中のため、採点なしの練習モードです。マイクを許可すると、いまの声の高さがリアルタイムで表示されます。";
 
     el.laneGuide.textContent = ready
@@ -767,7 +767,11 @@
 
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i];
-      if (t >= line.t - 0.08 && t <= line.end + 0.3) {
+      var nextLine = lines[i + 1];
+      // 次の行が始まったら前の行を引きずらない。最終行だけ余韻を残す。
+      var effectiveEnd = nextLine ? Math.min(line.end, nextLine.t - 0.01) : line.end;
+      var grace = nextLine ? 0 : 0.3;
+      if (t >= line.t - 0.08 && t <= effectiveEnd + grace) {
         current = line;
         currentIndex = i;
         break;
@@ -805,12 +809,25 @@
     el.lyricProgress.style.width = pct + "%";
   }
 
+  function noteWindow(index) {
+    var note = state.chart[index];
+    var prev = state.chart[index - 1];
+    var next = state.chart[index + 1];
+    var start = note.t - 0.12;
+    if (prev) start = Math.max(start, (prev.t + note.t) / 2);
+    var end = note.t + note.d + 0.08;
+    if (next) end = Math.min(end, (note.t + next.t) / 2);
+    if (end < start + 0.04) end = start + 0.04;
+    return { start: start, end: end };
+  }
+
   function getTargetNote(t) {
     if (!state.scoring || !state.chart.length) return null;
     var i = state.currentNoteIndex;
     if (i < 0 || i >= state.chart.length) return null;
     var note = state.chart[i];
-    if (t >= note.t - 0.12 && t <= note.t + note.d + 0.12) return note;
+    var win = noteWindow(i);
+    if (t >= win.start && t <= win.end + 0.02) return note;
     return null;
   }
 
@@ -929,10 +946,11 @@
     while (state.currentNoteIndex < state.chart.length) {
       var i = state.currentNoteIndex;
       var note = state.chart[i];
+      var win = noteWindow(i);
 
-      if (t < note.t - 0.12) break;
+      if (t < win.start) break;
 
-      if (t <= note.t + note.d + 0.08) {
+      if (t <= win.end) {
         if (pitch && isFinite(pitch.hz)) {
           var cents = centsToTarget(pitch.hz, note.midi);
           if (Math.abs(cents) <= 180) {
@@ -1259,7 +1277,9 @@
       values[1].textContent = result.micReady ? "OK" : "なし";
       values[2].textContent = formatTime(result.duration);
       values[3].textContent = "--";
-      el.resultNote.textContent = "音程データが入ると採点モードが解禁されます。いまの音程をしっかり確認しておこう！";
+      el.resultNote.textContent = result.total > 0
+        ? "マイクを許可すると採点モードで歌えます。音程の練習おつかれさま！"
+        : "音程データが入ると採点モードが解禁されます。いまの音程をしっかり確認しておこう！";
       el.btnRetry.textContent = "もう一度練習";
     }
   }
@@ -1368,10 +1388,9 @@
       canvasText(c, rankTitle(result.rank), 540, 912, "900 28px 'Hiragino Sans','Yu Gothic',sans-serif", "#ffd166");
     } else {
       canvasText(c, "PRACTICE", 540, 500, "900 92px 'Segoe UI', Arial, sans-serif", "#ffd166");
-      canvasText(c, "音程データ準備中", 540, 590, "800 36px 'Hiragino Sans','Yu Gothic',sans-serif", "rgba(255,255,255,0.88)");
-      canvasText(c, "練習モードで歌唱", 540, 660, "700 28px 'Hiragino Sans','Yu Gothic',sans-serif", "rgba(255,255,255,0.58)");
+      canvasText(c, "練習モードで歌唱", 540, 590, "800 36px 'Hiragino Sans','Yu Gothic',sans-serif", "rgba(255,255,255,0.88)");
+      canvasText(c, "マイクを許可すると採点モードで歌えます", 540, 660, "700 26px 'Hiragino Sans','Yu Gothic',sans-serif", "rgba(255,255,255,0.58)");
       canvasText(c, "音程の練習おつかれさま！", 540, 730, "800 28px 'Hiragino Sans','Yu Gothic',sans-serif", "rgba(255,255,255,0.76)");
-      canvasText(c, "採点モードは音程データ公開後に解禁", 540, 826, "600 24px 'Hiragino Sans','Yu Gothic',sans-serif", "rgba(255,255,255,0.45)");
     }
 
     canvasText(c, "https://milli-games.pages.dev/games/milikara.html", 540, 1084, "700 24px 'Segoe UI', Arial, sans-serif", "rgba(255,255,255,0.56)");
