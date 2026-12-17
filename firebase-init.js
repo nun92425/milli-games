@@ -1,376 +1,233 @@
-// Firebase 初期化（config 未設定なら何もしない）
-// config 変数名は Firebase コンソール貼り付け時の firebaseConfig と、
-// ハンドオフ資料記載の FIREBASE_CONFIG のどちらでも受け付ける
-var firebaseReady = false
+// Firebase 初期化・共通ヘルパ（Milli Games / Milli Unishare 共有バックエンド連携）
+// 設定手順は「連携ハンドオフ.md」§6 を参照。
+// config 未設定（apiKey が空）の間は連携機能は無効（エラーも出さない）
+var firebaseReady = false;
 
 function getFirebaseConfig() {
-  if (typeof FIREBASE_CONFIG !== 'undefined' && FIREBASE_CONFIG) return FIREBASE_CONFIG
-  if (typeof firebaseConfig !== 'undefined' && firebaseConfig) return firebaseConfig
-  return null
+  if (typeof FIREBASE_CONFIG !== "undefined" && FIREBASE_CONFIG) return FIREBASE_CONFIG;
+  if (typeof firebaseConfig !== "undefined" && firebaseConfig) return firebaseConfig;
+  return null;
 }
 
 function initFirebase() {
-  if (firebaseReady || typeof firebase === 'undefined') return
-  var cfg = getFirebaseConfig()
-  if (!cfg || !cfg.apiKey || !cfg.databaseURL) return
-  try {
-    firebase.initializeApp(cfg)
-    firebaseReady = true
-  } catch (e) {
-    console.warn('Firebase init failed:', e)
-  }
+  if (firebaseReady || typeof firebase === "undefined") return;
+  var cfg = getFirebaseConfig();
+  if (!cfg || !cfg.apiKey || !cfg.databaseURL) return;
+  firebase.initializeApp(cfg);
+  firebaseReady = true;
 }
 
-// 連携が利用可能か（config 設定済み + SDK 読込済み）
 function firebaseAvailable() {
-  initFirebase()
-  // database SDK が読込めていない場合は利用不可扱い（部分的なCDN障害で例外を出さない）
-  return firebaseReady && typeof firebase.database === 'function'
+  return firebaseReady && typeof firebase !== "undefined";
 }
 
-// 本アプリが発行した playerId を取得（milli-unishare / milli-games と共通形式）
+// 本アプリ（Millipro-Chronicle）が保存する localStorage の playerId を読む
 function getMilliproPlayerId() {
   try {
-    var ud = JSON.parse(localStorage.getItem('millipro_userdata'))
-    return ud && ud.playerId ? ud.playerId : null
-  } catch (e) {
-    return null
-  }
+    var ud = JSON.parse(localStorage.getItem("millipro_userdata"));
+    return ud && ud.playerId ? ud.playerId : null;
+  } catch (e) { return null; }
 }
 
-// 連携IDを手動設定（ログイン不要の「ID持ち込み方式」用。各サイトの入力UIから呼ぶ）
+// 連携IDの手動設定（ログイン不要フォールバック用・§1-4）
 function setMilliproPlayerId(id) {
-  var ud = null
-  try { ud = JSON.parse(localStorage.getItem('millipro_userdata')) } catch (e) {}
-  if (!ud || typeof ud !== 'object') ud = { createdAt: Date.now() }
-  ud.playerId = String(id)
-  ud.updatedAt = Date.now()
-  localStorage.setItem('millipro_userdata', JSON.stringify(ud))
-  return ud
+  var ud = null;
+  try { ud = JSON.parse(localStorage.getItem("millipro_userdata")); } catch (e) {}
+  if (!ud || typeof ud !== "object") ud = { createdAt: Date.now() };
+  ud.playerId = String(id);
+  ud.updatedAt = Date.now();
+  localStorage.setItem("millipro_userdata", JSON.stringify(ud));
+  return ud;
 }
 
-// ミニゲームクリアイベントを送信（Milli Games用・ゲームIDはサイト内で一意な小文字・ハイフン形式）
+// ミニゲームクリアイベントを送信（ゲームIDはサイト内で一意な小文字・ハイフン形式）
 function recordGameClear(gameId, score) {
-  initFirebase()
-  var pid = getMilliproPlayerId()
-  if (!firebaseReady || !pid || !gameId) return
-  firebase.database().ref('millipro/gameEvents/' + pid + '/' + gameId + '/' + Date.now())
+  initFirebase();
+  var pid = getMilliproPlayerId();
+  if (!firebaseReady || !pid || !gameId) return;
+  firebase.database().ref("millipro/gameEvents/" + pid + "/" + gameId + "/" + Date.now())
     .set({ score: score || 0, playedAt: Date.now() })
-    .catch(function (e) { console.warn('gameEvent write failed', e) })
+    .catch(function (e) { console.warn("gameEvent write failed", e); });
 }
 
-// ============================================================
-// Milli Orbis アカウント（Firebase Auth）: 3サイトすべてが同じユーザーを使う
-// 中心は Milli Orbis。データパスは従来どおり millipro/ 配下
-//   millipro/users/{uid}/profile = { playerId, playerName, icon, comment, updatedAt }
-//   millipro/users/{uid}/gamedata = ゲームデータ（本アプリのみ同期）
-// 名前・アイコン・一言は各サイト共通で表示できる（各サイトのローカルに反映）
-// ============================================================
-
-// 全サイト共通のタレント一覧（単一ソース）。全サイト共通プロフィール(最推し/推し)の他、
-// 本アプリのセットアップ・ダンジョンの「推し選択」・アイコン等でも参照する。
-// battle: 配信ダンジョンでのタイプ別バフ（±15%程度、勝率を壊さない範囲）
-//   atk型=次の一撃重視 / def型=被ダメを抑える / balance=平均
-var MILLIPRO_TALENTS = {
-  konomi: { name: '甘狼このみ', group: null, battle: { atk: 1.0,  def: 1.0  } },
-  nono:   { name: '音ノ乃のの',   group: null, battle: { atk: 1.0,  def: 1.0  } },
-  akubi:  { name: 'あくび・でもんすぺーど', group: null, battle: { atk: 1.15, def: 0.9  } },
-  rako:   { name: '音ノ瀬らこ',   group: 'nova', battle: { atk: 1.15, def: 0.9  } },
-  yura:   { name: 'ゆらぎゆら',   group: 'nova', battle: { atk: 0.9,  def: 1.2  } },
-  koma:   { name: '小廻こま',     group: null, battle: { atk: 0.9,  def: 1.2  } },
-  rizu:   { name: '雨夜リズ',     group: 'uni',  battle: { atk: 1.15, def: 0.9  } },
-  tukuri: { name: '眠雲ツクリ',   group: 'uni',  battle: { atk: 0.9,  def: 1.2  } },
-  nuhu:   { name: '虹深°ぬふ',    group: 'nova', battle: { atk: 1.0,  def: 1.0  } },
-  rei:    { name: '夕霧レイ',     group: 'uni',  battle: { atk: 1.15, def: 0.9  } },
-  mahoro: { name: '鹿乃まほろ',   group: null, battle: { atk: 1.0,  def: 1.0  } },
-}
-
-// 最推し/推しをローカル（millipro_userdata）から取得
-// ログイン後は applyMilliproProfile でクラウドの値が反映済み
-// 戻り値: { ultimateOshi: string|null, favorites: string[] }
-function getMilliproOshi() {
-  var ud = null
-  try { ud = JSON.parse(localStorage.getItem('millipro_userdata')) } catch (e) {}
-  var ultimate = ud && MILLIPRO_TALENTS[ud.ultimateOshi] ? ud.ultimateOshi : null
-  var favs = (ud && Array.isArray(ud.favorites)) ? ud.favorites.filter(function (id) { return MILLIPRO_TALENTS[id] }).slice(0, 10) : []
-  return { ultimateOshi: ultimate, favorites: favs }
-}
-
-// 最推し/推しをローカル + クラウド（ログイン中のみ）に保存
-// クラウドの profile.ultimateOshi / profile.favorites は全サイト共通
-// 戻り値: Promise<boolean>（クラウドに保存できたか。未ログインでもローカル保存は行う）
-function updateMilliproOshi(ultimateOshi, favorites) {
-  var ud = null
-  try { ud = JSON.parse(localStorage.getItem('millipro_userdata')) } catch (e) {}
-  if (!ud || typeof ud !== 'object') ud = { createdAt: Date.now() }
-  var ult = ultimateOshi && MILLIPRO_TALENTS[ultimateOshi] ? ultimateOshi : null
-  var favs = (Array.isArray(favorites) ? favorites : []).filter(function (id) { return MILLIPRO_TALENTS[id] }).slice(0, 10)
-  ud.ultimateOshi = ult
-  ud.favorites = favs
-  ud.updatedAt = Date.now()
-  localStorage.setItem('millipro_userdata', JSON.stringify(ud))
-  var uid = getMilliproUid()
-  if (!uid) return Promise.resolve(false)
-  return updateMilliproProfile({ ultimateOshi: ult, favorites: favs })
-}
+// ---------- アカウント連携（Firebase Auth・§2-4） ----------
 
 function isAuthAvailable() {
-  return firebaseAvailable() && typeof firebase.auth === 'function'
+  return firebaseAvailable() && typeof firebase.auth === "function";
 }
 
 function getMilliproUid() {
-  if (!isAuthAvailable()) return null
-  var u = firebase.auth().currentUser
-  return u ? u.uid : null
+  if (!isAuthAvailable()) return null;
+  var u = firebase.auth().currentUser;
+  return u ? u.uid : null;
 }
 
 // ログイン状態の変化を監視（未ログイン/未設定なら null を渡す）
 function onMilliproAuth(cb) {
-  if (!isAuthAvailable()) {
-    cb(null)
-    return
-  }
+  if (!isAuthAvailable()) { cb(null); return; }
   firebase.auth().onAuthStateChanged(function (user) {
-    cb(user ? user.uid : null)
-  })
+    cb(user ? user.uid : null);
+  });
 }
 
 function milliproLogin(email, password) {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
-  return firebase.auth().signInWithEmailAndPassword(email, password)
+  if (!isAuthAvailable()) return Promise.reject(new Error("auth unavailable"));
+  return firebase.auth().signInWithEmailAndPassword(email, password);
 }
 
 function milliproSignup(email, password) {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
-  return firebase.auth().createUserWithEmailAndPassword(email, password)
+  if (!isAuthAvailable()) return Promise.reject(new Error("auth unavailable"));
+  return firebase.auth().createUserWithEmailAndPassword(email, password);
 }
 
 function milliproLogout() {
-  if (!isAuthAvailable()) return Promise.resolve()
-  return firebase.auth().signOut()
+  if (!isAuthAvailable()) return Promise.resolve();
+  return firebase.auth().signOut();
 }
 
-// ============================================================
-// OAuth ログイン（Google / X）: 無料枠のまま利用可能
-// Apple は Apple Developer Program が必要なため本リポジトリでは未対応
-// Discord / LINE は Firebase ネイティブ非対応（Functions 等のバックエンドが必要）のため未対応
-// ============================================================
+// 最推し / 推しで使うタレントID一覧（全サイト共通・§2-4「最推し/推しの共有」）
+var MILLIPRO_TALENTS = {
+  konomi: { name: "甘狼このみ" },
+  rizu:   { name: "雨夜リズ" },
+  nono:   { name: "音ノ乃のの" },
+  tukuri: { name: "眠雲ツクリ" },
+  akubi:  { name: "あくび・でもんすぺーど" },
+  nuhu:   { name: "虹深°ぬふ" },
+  rako:   { name: "音ノ瀬らこ" },
+  rei:    { name: "夕霧レイ" },
+  yura:   { name: "ゆらぎゆら" },
+  koma:   { name: "小廻こま" }
+};
 
-// アプリ内ブラウザ（X / LINE / Instagram 等）は popup がブロックされるため redirect を使う
-function isOAuthInAppBrowser() {
-  var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : ''
-  return /Twitter|Line|Instagram|FBAN|FBAV|FB_IAB|FBAN\/Messenger/i.test(ua)
-}
-
-function signInWithOAuthProvider(provider) {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
-  // アプリ内ブラウザでは最初から redirect
-  if (isOAuthInAppBrowser()) {
-    return firebase.auth().signInWithRedirect(provider)
-  }
-  return firebase.auth().signInWithPopup(provider).catch(function (e) {
-    // popup がブロックされた場合は redirect にフォールバック
-    if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request')) {
-      // popup-blocked 時のみ redirect、それ以外はそのまま失敗として扱う（ユーザが閉じた等はエラー表示で十分）
-      if (e.code === 'auth/popup-blocked') {
-        return firebase.auth().signInWithRedirect(provider)
-      }
-    }
-    return Promise.reject(e)
-  })
-}
-
-function milliproLoginWithGoogle() {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
-  var provider = new firebase.auth.GoogleAuthProvider()
-  // 既存アカウントとリンクしやすいよう prompt を追加（任意）
-  try { provider.setCustomParameters({ prompt: 'select_account' }) } catch (e) {}
-  return signInWithOAuthProvider(provider)
-}
-
-function milliproLoginWithTwitter() {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
-  var provider = new firebase.auth.TwitterAuthProvider()
-  return signInWithOAuthProvider(provider)
-}
-
-// リダイレクトで戻ってきた直後の結果を回収する（エラー表示用）
-// onAuthStateChanged でも uid は取れるが、account-exists-with-different-credential 等の
-// エラーは getRedirectResult の reject でしか取れないため、起動時に一度呼ぶ
-function consumeMilliproRedirectResult() {
-  if (!isAuthAvailable() || typeof firebase.auth().getRedirectResult !== 'function') return Promise.resolve(null)
-  return firebase.auth().getRedirectResult().catch(function (e) {
-    return Promise.reject(e)
-  })
-}
-
-function oauthErrorMessage(e) {
-  if (!e || !e.code) return (e && e.message) || 'エラーが発生しました。'
-  if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return 'ログインがキャンセルされました。'
-  if (e.code === 'auth/popup-blocked') return 'ポップアップがブロックされました。リダイレクトで再試行しています...'
-  if (e.code === 'auth/account-exists-with-different-credential') return 'このメールアドレスは既に別のログイン方法（メール/ Google / X）で登録されています。元の方法でログインした後、マイページで紐付けてください。'
-  if (e.code === 'auth/credential-already-in-use') return 'この Google/X アカウントは既に別のアカウントに紐付けられています。'
-  if (e.code === 'auth/requires-recent-login') return 'セキュリティのため再ログインが必要です。一度ログアウトして再ログインしてください。'
-  if (e.code === 'auth/network-request-failed') return '通信エラーです。接続を確認してください。'
-  if (e.code === 'auth/user-disabled') return 'このアカウントは無効化されています。'
-  if (e.code === 'auth/operation-not-allowed') return 'このログイン方法は現在無効です。管理者にお問い合わせください。'
-  return e.message || 'エラーが発生しました。'
-}
-
-// ---- アカウント紐付け（ログイン中に別プロバイダを追加） ----
-function getLinkedProviders() {
-  if (!isAuthAvailable()) return []
-  var u = firebase.auth().currentUser
-  if (!u || !u.providerData) return []
-  return u.providerData.map(function (p) { return p.providerId })
-}
-
-function linkWithOAuthProvider(provider) {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
-  var user = firebase.auth().currentUser
-  if (!user) return Promise.reject(new Error('not logged in'))
-  if (isOAuthInAppBrowser()) {
-    return user.linkWithRedirect(provider)
-  }
-  return user.linkWithPopup(provider).catch(function (e) {
-    if (e && e.code === 'auth/popup-blocked') {
-      return user.linkWithRedirect(provider)
-    }
-    return Promise.reject(e)
-  })
-}
-
-function milliproLinkWithGoogle() {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
-  var provider = new firebase.auth.GoogleAuthProvider()
-  try { provider.setCustomParameters({ prompt: 'select_account' }) } catch (e) {}
-  return linkWithOAuthProvider(provider)
-}
-
-function milliproLinkWithTwitter() {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
-  var provider = new firebase.auth.TwitterAuthProvider()
-  return linkWithOAuthProvider(provider)
-}
-
-function milliproUnlink(providerId) {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
-  var user = firebase.auth().currentUser
-  if (!user) return Promise.reject(new Error('not logged in'))
-  if (!providerId) return Promise.reject(new Error('no provider'))
-  // 最低1つは残す（Firebase 側でも弾かれるが先にガード）
-  var linked = getLinkedProviders()
-  if (linked.length <= 1) return Promise.reject({ code: 'auth/no-such-provider', message: '最後のログイン方法は解除できません。' })
-  return user.unlink(providerId)
-}
-
-function milliproUnlinkWithGoogle() { return milliproUnlink('google.com') }
-function milliproUnlinkWithTwitter() { return milliproUnlink('twitter.com') }
-function milliproUnlinkWithPassword() { return milliproUnlink('password') }
-
-// パスワード再設定メールを送信（どのサイトからでも共通アカウントに対して送れる）
-// リセット後に戻る URL は呼び出し元サイトのオリジンを指定する（他のサイトでも同じ関数を使う）
+// パスワード再設定メールを送信（全サイト共通。リセット後に自サイトへ戻る）
 function milliproResetPassword(email) {
-  if (!isAuthAvailable()) return Promise.reject(new Error('auth unavailable'))
+  if (!isAuthAvailable()) return Promise.reject(new Error("auth unavailable"));
   return firebase.auth().sendPasswordResetEmail(String(email).trim(), {
-    url: (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin + '/' : '',
-    handleCodeInApp: false,
-  })
+    url: (typeof window !== "undefined" && window.location && window.location.origin) ? window.location.origin + "/" : "",
+    handleCodeInApp: false
+  });
 }
 
 function newPlayerIdFallback() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
-  return 'P' + Date.now()
+  if (typeof crypto !== "undefined" && crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return "P" + Date.now();
 }
 
-// プロフィールを保証する（無ければローカルの playerId / 名前 / アイコン / 一言で作成）
-// 既存プロフィールに欠けている項目はローカル値で補充する
-// 戻り値: Promise<profile>
+// プロフィールを保証する（無ければローカルの playerId / 名前 / アイコン / 一言で作成）→ Promise<profile>
 function ensureMilliproProfile(uid) {
-  var ud = null
-  try { ud = JSON.parse(localStorage.getItem('millipro_userdata')) } catch (e) {}
-  var localId = ud && ud.playerId
-  var localName = ud && ud.playerName
-  var localIcon = ud && ud.icon
-  var localComment = ud && ud.comment
-  var localUltimateOshi = ud && MILLIPRO_TALENTS[ud.ultimateOshi] ? ud.ultimateOshi : null
-  var localFavorites = (ud && Array.isArray(ud.favorites)) ? ud.favorites.filter(function (id) { return MILLIPRO_TALENTS[id] }).slice(0, 10) : []
+  var ud = null;
+  try { ud = JSON.parse(localStorage.getItem("millipro_userdata")); } catch (e) {}
+  var localId = ud && ud.playerId;
+  var localName = ud && ud.playerName;
+  var localIcon = ud && ud.icon;
+  var localComment = ud && ud.comment;
+  var localUltimateOshi = ud && MILLIPRO_TALENTS[ud.ultimateOshi] ? ud.ultimateOshi : null;
+  var localFavorites = (ud && Array.isArray(ud.favorites)) ? ud.favorites.filter(function (id) { return MILLIPRO_TALENTS[id]; }).slice(0, 10) : [];
 
-  return firebase.database().ref('millipro/users/' + uid + '/profile').once('value').then(function (snap) {
-    var p = snap.val()
-    var now = Date.now()
-    if (p && typeof p === 'object') {
-      var changed = false
-      if (!p.playerId) { p.playerId = localId || newPlayerIdFallback(); changed = true }
-      if (!p.playerName && localName) { p.playerName = localName; changed = true }
-      if (!p.icon && localIcon) { p.icon = localIcon; changed = true }
-      if (!p.comment && localComment) { p.comment = localComment; changed = true }
-      if (!p.ultimateOshi && localUltimateOshi) { p.ultimateOshi = localUltimateOshi; changed = true }
-      if (!p.favorites && localFavorites.length) { p.favorites = localFavorites; changed = true }
-      if (changed) firebase.database().ref('millipro/users/' + uid + '/profile').set(p)
-      return p
+  return firebase.database().ref("millipro/users/" + uid + "/profile").once("value").then(function (snap) {
+    var p = snap.val();
+    var now = Date.now();
+    if (p && typeof p === "object") {
+      var changed = false;
+      if (!p.playerId) { p.playerId = localId || newPlayerIdFallback(); changed = true; }
+      if (!p.playerName && localName) { p.playerName = localName; changed = true; }
+      if (!p.icon && localIcon) { p.icon = localIcon; changed = true; }
+      if (!p.comment && localComment) { p.comment = localComment; changed = true; }
+      if (!p.ultimateOshi && localUltimateOshi) { p.ultimateOshi = localUltimateOshi; changed = true; }
+      if (!p.favorites && localFavorites.length) { p.favorites = localFavorites; changed = true; }
+      if (changed) firebase.database().ref("millipro/users/" + uid + "/profile").set(p);
+      return p;
     }
     var np = {
       playerId: localId || newPlayerIdFallback(),
-      playerName: localName || '',
-      icon: localIcon || '',
-      comment: localComment || '',
+      playerName: localName || "",
+      icon: localIcon || "",
+      comment: localComment || "",
       ultimateOshi: localUltimateOshi,
       favorites: localFavorites,
-      updatedAt: now,
-    }
-    firebase.database().ref('millipro/users/' + uid + '/profile').set(np)
-    return np
-  })
+      updatedAt: now
+    };
+    firebase.database().ref("millipro/users/" + uid + "/profile").set(np);
+    return np;
+  });
 }
 
-// プロフィールの playerId / playerName / icon / comment をこの端末の localStorage に反映（他項目は保持）
-// 戻り値: 反映後のユーザーデータ（なければ新規作成）
+// profile の playerId / playerName / icon / comment / 最推し / 推し をこの端末の localStorage に反映（他項目は保持）
 function applyMilliproProfile(profile) {
-  var ud = null
-  try { ud = JSON.parse(localStorage.getItem('millipro_userdata')) } catch (e) {}
-  if (!ud || typeof ud !== 'object') ud = { createdAt: Date.now() }
-  ud.playerId = profile.playerId
-  if (profile.playerName) ud.playerName = profile.playerName
-  if (profile.icon) ud.icon = profile.icon
-  if (profile.comment) ud.comment = profile.comment
-  if (profile.ultimateOshi && MILLIPRO_TALENTS[profile.ultimateOshi]) ud.ultimateOshi = profile.ultimateOshi
+  var ud = null;
+  try { ud = JSON.parse(localStorage.getItem("millipro_userdata")); } catch (e) {}
+  if (!ud || typeof ud !== "object") ud = { createdAt: Date.now() };
+  ud.playerId = profile.playerId;
+  if (profile.playerName) ud.playerName = profile.playerName;
+  if (profile.icon) ud.icon = profile.icon;
+  if (profile.comment) ud.comment = profile.comment;
+  if (profile.ultimateOshi && MILLIPRO_TALENTS[profile.ultimateOshi]) ud.ultimateOshi = profile.ultimateOshi;
   if (Array.isArray(profile.favorites)) {
-    ud.favorites = profile.favorites.filter(function (id) { return MILLIPRO_TALENTS[id] }).slice(0, 10)
+    ud.favorites = profile.favorites.filter(function (id) { return MILLIPRO_TALENTS[id]; }).slice(0, 10);
   }
-  ud.updatedAt = Date.now()
-  localStorage.setItem('millipro_userdata', JSON.stringify(ud))
-  return ud
+  ud.updatedAt = Date.now();
+  localStorage.setItem("millipro_userdata", JSON.stringify(ud));
+  return ud;
 }
 
 // プロフィールの一部をクラウドに保存（ログイン中のみ。未ログインなら何もしない）
-// patch 例: { icon: '😊' } や { playerName: '...', comment: '...' }
+// patch 例: { icon: '😊' } や { playerName: '...', comment: '...' } や { ultimateOshi: 'konomi', favorites: [...] }
 // 戻り値: Promise<boolean>（保存できたか）
 function updateMilliproProfile(patch) {
-  if (!isAuthAvailable()) return Promise.resolve(false)
-  var uid = getMilliproUid()
-  if (!uid) return Promise.resolve(false)
-  if (!patch || typeof patch !== 'object') return Promise.resolve(false)
-  patch.updatedAt = Date.now()
-  var ref = firebase.database().ref('millipro/users/' + uid + '/profile')
-  return ref.once('value').then(function (snap) {
-    var p = snap.val()
-    if (p && typeof p === 'object') return ref.update(patch)
-    return ref.set(patch)
-  }).then(function () { return true }).catch(function (e) {
-    console.warn('profile update failed:', e)
-    return false
-  })
+  if (!isAuthAvailable()) return Promise.resolve(false);
+  var uid = getMilliproUid();
+  if (!uid) return Promise.resolve(false);
+  if (!patch || typeof patch !== "object") return Promise.resolve(false);
+  patch.updatedAt = Date.now();
+  var ref = firebase.database().ref("millipro/users/" + uid + "/profile");
+  return ref.once("value").then(function (snap) {
+    var p = snap.val();
+    if (p && typeof p === "object") return ref.update(patch);
+    return ref.set(patch);
+  }).then(function () { return true; }).catch(function (e) {
+    console.warn("profile update failed:", e);
+    return false;
+  });
+}
+
+// 最推し / 推しをローカル（+ ログイン中はクラウド）に保存する
+// 不正IDの除去・10人上限の切り詰めを自動で行う
+// 戻り値: Promise<boolean>（クラウドに保存できたか。未ログインなら false）
+function updateMilliproOshi(ultimateId, favIds) {
+  var ud = null;
+  try { ud = JSON.parse(localStorage.getItem("millipro_userdata")); } catch (e) {}
+  if (!ud || typeof ud !== "object") ud = { createdAt: Date.now() };
+  var ult = MILLIPRO_TALENTS[ultimateId] ? ultimateId : null;
+  var favs = Array.isArray(favIds) ? favIds.filter(function (id) { return MILLIPRO_TALENTS[id]; }).slice(0, 10) : [];
+  if (ult) {
+    ud.ultimateOshi = ult;
+    if (favs.indexOf(ult) < 0) favs.unshift(ult);
+  } else {
+    ud.ultimateOshi = null;
+  }
+  ud.favorites = favs.slice(0, 10);
+  ud.updatedAt = Date.now();
+  localStorage.setItem("millipro_userdata", JSON.stringify(ud));
+  return updateMilliproProfile({ ultimateOshi: ud.ultimateOshi, favorites: ud.favorites });
+}
+
+// ローカルの最推し / 推しをまとめて返す
+function getMilliproOshi() {
+  var ud = null;
+  try { ud = JSON.parse(localStorage.getItem("millipro_userdata")); } catch (e) {}
+  var ult = ud && MILLIPRO_TALENTS[ud.ultimateOshi] ? ud.ultimateOshi : null;
+  var favs = (ud && Array.isArray(ud.favorites)) ? ud.favorites.filter(function (id) { return MILLIPRO_TALENTS[id]; }).slice(0, 10) : [];
+  return { ultimateOshi: ult, favorites: favs };
 }
 
 // ログイン時にまとめて実行（Unishare / Games 版。gamedata 同期は本アプリのみの仕事）
-// 戻り値: Promise<profile>
 function completeMilliproLogin(uid) {
   return ensureMilliproProfile(uid).then(function (profile) {
-    applyMilliproProfile(profile)
-    return profile
-  })
+    applyMilliproProfile(profile);
+    return profile;
+  });
 }
+
 // localStorage の連携情報と Auth メールをまとめて返す
 function mpProfileInfo() {
   var ud = null;
@@ -399,95 +256,251 @@ function renderUserIcon(el, user) {
   }
 }
 
-// ---------- アカウント連携UI（§2-4） ----------
+// ---------- アカウント連携UI（Milli Orbis準拠・4モーダル） ----------
+
+function mp$(id) { return document.getElementById(id); }
+
+function mpOpenAcct(id) {
+  var el = mp$(id);
+  if (!el) return;
+  el.classList.add("open");
+  el.setAttribute("aria-hidden", "false");
+}
+
+function mpCloseAcct(id) {
+  var el = mp$(id);
+  if (!el) return;
+  el.classList.remove("open");
+  el.setAttribute("aria-hidden", "true");
+}
+
+function mpCloseAllAcct() {
+  ["acctModal", "loginModal", "signupModal", "mypageModal", "password-reset-dialog"].forEach(mpCloseAcct);
+  var popup = mp$("login-popup");
+  if (popup) popup.classList.remove("open");
+}
+
+function mpWelcome(msg) {
+  var el = mp$("mpWelcome");
+  if (!el) { if (msg) alert(msg); return; }
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(mpWelcome._t);
+  mpWelcome._t = setTimeout(function () { el.classList.remove("show"); }, 2600);
+}
 
 function mpRender(uid) {
-  var form = document.getElementById("mp-account-form");
-  var ok = document.getElementById("mp-account-ok");
-  if (!form || !ok) return;
-  if (uid) {
-    form.style.display = "none";
-    ok.style.display = "block";
-    document.getElementById("mp-pid").textContent = getMilliproPlayerId() || uid;
-    try { if (typeof mpUpdateLinkedProviders === 'function') mpUpdateLinkedProviders(); } catch (e) {}
+  var guest = mp$("mp-account-guest");
+  var ok = mp$("mp-account-ok");
+  var info = mpProfileInfo();
+  var pid = getMilliproPlayerId() || uid || info.pid || "";
+  if (guest && ok) {
+    if (uid || pid) {
+      guest.style.display = "none";
+      ok.style.display = "block";
+      var pidEl = mp$("mp-pid");
+      if (pidEl) pidEl.textContent = pid;
+      var nm = mp$("mp-profile-name");
+      if (nm) nm.textContent = info.name || pid || "ゲスト";
+      var cm = mp$("mp-profile-msg");
+      if (cm) cm.textContent = info.comment || info.email || "";
+      var ic = mp$("mp-profile-icon");
+      if (ic) renderUserIcon(ic, { icon: info.icon, playerName: info.name || pid });
+      var locked = mp$("mp-edit-locked");
+      if (locked) locked.style.display = uid ? "none" : "block";
+      mpRenderProviders();
+    } else {
+      guest.style.display = "block";
+      ok.style.display = "none";
+    }
   } else {
-    form.style.display = "block";
-    ok.style.display = "none";
+    // 旧UI互換（万が一新モーダルが無い場合）
+    var form = mp$("mp-account-form");
+    if (form && ok) {
+      if (uid) {
+        form.style.display = "none";
+        ok.style.display = "block";
+        var p2 = mp$("mp-pid");
+        if (p2) p2.textContent = getMilliproPlayerId() || uid;
+      } else {
+        form.style.display = "block";
+        ok.style.display = "none";
+      }
+    }
   }
-  var ms = document.getElementById("mp-menu-status");
+  var ms = mp$("mp-menu-status");
   if (ms) {
-    var pid = getMilliproPlayerId();
-    ms.textContent = pid ? "連携ID: " + pid : "未連携";
-    ms.classList.toggle("linked", !!pid);
+    var cur = getMilliproPlayerId();
+    ms.textContent = cur ? "連携ID: " + cur : "未連携";
+    ms.classList.toggle("linked", !!cur);
   }
-  var pl = document.getElementById("profile-label");
-  if (pl) {
-    var info = mpProfileInfo();
-    pl.textContent = info.name || info.pid || "ゲスト";
-  }
-  var pbtn = document.getElementById("profile-btn");
-  var picon = document.getElementById("profile-header-icon");
-  if (pbtn && picon) {
+  var pl = mp$("profile-label");
+  if (pl) pl.textContent = info.name || info.pid || "ゲスト";
+  var picon = mp$("profile-header-icon");
+  if (picon) {
     renderUserIcon(picon, info);
     picon.style.display = info.icon ? "" : "none";
   }
 }
 
-// ログイン / 新規登録のタブ切替
+function mpRenderProviders() {
+  var box = mp$("mp-link-providers");
+  if (!box) return;
+  if (!isAuthAvailable()) { box.innerHTML = ""; return; }
+  var u = null;
+  try { u = firebase.auth().currentUser; } catch (e) {}
+  if (!u) { box.innerHTML = ""; return; }
+  var providers = (u.providerData || []).map(function (p) { return p.providerId; });
+  var html = '<p class="acct-hint" style="margin:0 0 6px;">連携中: ' + (providers.join(", ") || "メール") + '</p>';
+  var hasGoogle = providers.indexOf("google.com") >= 0;
+  var hasTwitter = providers.indexOf("twitter.com") >= 0;
+  if (!hasGoogle || !hasTwitter) {
+    html += '<div class="acct-row">';
+    if (!hasGoogle) html += '<button type="button" onclick="mpLinkProvider(\'google\')">Google連携</button>';
+    if (!hasTwitter) html += '<button type="button" onclick="mpLinkProvider(\'twitter\')">X連携</button>';
+    html += "</div>";
+  }
+  box.innerHTML = html;
+}
+
+function mpLinkProvider(which) {
+  var msg = mp$("mp-link-msg");
+  if (!isAuthAvailable()) { if (msg) msg.textContent = "認証が無効です"; return; }
+  var provider = null;
+  try {
+    if (which === "google") provider = new firebase.auth.GoogleAuthProvider();
+    else provider = new firebase.auth.TwitterAuthProvider();
+  } catch (e) { if (msg) msg.textContent = "このプロバイダは無効です"; return; }
+  var user = firebase.auth().currentUser;
+  if (!user) { if (msg) msg.textContent = "先にログインしてください"; return; }
+  user.linkWithPopup(provider).then(function () {
+    if (msg) msg.textContent = "連携しました";
+    mpRender(getMilliproUid());
+  }).catch(function (e) {
+    if (msg) msg.textContent = mpAuthError(e);
+  });
+}
+
+// ログイン / 新規登録のタブ切替（旧UI互換。新UIではモーダル切替に転送）
 function mpTab(tab) {
-  var loginPanel = document.getElementById("mp-panel-login");
-  var signupPanel = document.getElementById("mp-panel-signup");
-  var loginTab = document.getElementById("mp-tab-login");
-  var signupTab = document.getElementById("mp-tab-signup");
-  if (!loginPanel || !signupPanel) return;
+  var loginPanel = mp$("mp-panel-login");
+  var signupPanel = mp$("mp-panel-signup");
+  if (!loginPanel || !signupPanel || !loginPanel.parentNode || loginPanel.offsetParent === null && !mp$("loginModal")) {
+    if (tab === "signup") mpOpenSignup();
+    else mpOpenLogin();
+    return;
+  }
+  var loginTab = mp$("mp-tab-login");
+  var signupTab = mp$("mp-tab-signup");
   loginPanel.style.display = tab === "login" ? "block" : "none";
   signupPanel.style.display = tab === "signup" ? "block" : "none";
   if (loginTab) loginTab.className = tab === "login" ? "mp-tab active" : "mp-tab";
   if (signupTab) signupTab.className = tab === "signup" ? "mp-tab active" : "mp-tab";
-  var msg = document.getElementById("mp-msg");
+  var msg = mp$("mp-msg");
   if (msg) msg.textContent = "";
 }
 
 // パスワードの表示 / 非表示を切り替え
 function mpToggle(inputId, btnId) {
-  var input = document.getElementById(inputId);
-  var btn = document.getElementById(btnId);
+  mpTogglePw(inputId);
+  var input = mp$(inputId);
+  var btn = btnId ? mp$(btnId) : null;
+  if (input && btn) btn.textContent = input.type === "text" ? "🙈" : "👁";
+}
+
+function mpTogglePw(inputId) {
+  var input = mp$(inputId);
   if (!input) return;
   var show = input.type === "password";
   input.type = show ? "text" : "password";
+  var btn = input.parentNode ? input.parentNode.querySelector(".acct-pw-btn") : null;
   if (btn) btn.textContent = show ? "🙈" : "👁";
 }
 
 function mpAuthError(e) {
   var j = e && e.code ? e.code : String(e);
   if (j.indexOf("email-already-in-use") >= 0) return "そのメールは既に登録されています。ログインしてください";
-  if (j.indexOf("wrong-password") >= 0 || j.indexOf("user-not-found") >= 0) return "メールまたはパスワードが違います";
+  if (j.indexOf("wrong-password") >= 0 || j.indexOf("user-not-found") >= 0 || j.indexOf("invalid-credential") >= 0) return "メールまたはパスワードが違います";
   if (j.indexOf("weak-password") >= 0) return "パスワードは6文字以上にしてください";
   if (j.indexOf("invalid-email") >= 0) return "メールアドレスの形式が正しくありません";
+  if (j.indexOf("auth unavailable") >= 0 || j.indexOf("operation-not-allowed") >= 0) return "このログイン方法は現在無効です。連携IDをご利用ください";
+  if (j.indexOf("popup-closed-by-user") >= 0 || j.indexOf("cancelled-popup-request") >= 0) return "キャンセルされました";
+  if (j.indexOf("account-exists-with-different-credential") >= 0) return "別の方法で登録済みです。元の方法でログインしてください";
   return "エラー: " + j;
 }
 
+function mpRead(idList) {
+  for (var i = 0; i < idList.length; i++) {
+    var el = mp$(idList[i]);
+    if (el && typeof el.value === "string" && el.value.trim() !== "") return el.value.trim();
+  }
+  return "";
+}
+
 function mpSubmit(isSignup) {
-  var email = document.getElementById(isSignup ? "mp2-email" : "mp-email").value.trim();
-  var pass = document.getElementById(isSignup ? "mp2-pass" : "mp-pass").value;
-  var msg = document.getElementById("mp-msg");
+  if (isSignup) mpSubmitSignup();
+  else mpSubmitLogin();
+}
+
+function mpSubmitLogin() {
+  var email = mpRead(["mp-email"]);
+  var passEl = mp$("mp-pass");
+  var pass = passEl ? passEl.value : "";
+  var msg = mp$("mp-msg-login") || mp$("mp-msg");
   if (!msg) return;
   if (!email || !pass) { msg.textContent = "メールとパスワードを入力してください"; return; }
-  if (isSignup) {
-    var pass2 = document.getElementById("mp2-pass2").value;
-    if (pass !== pass2) { msg.textContent = "パスワードが一致しません"; return; }
-  }
-  var p = isSignup ? milliproSignup(email, pass) : milliproLogin(email, pass);
-  p.then(function () {
-    msg.textContent = isSignup ? "登録しました。playerId を端末に反映中..." : "連携しました。playerId を端末に反映中...";
+  milliproLogin(email, pass).then(function () {
+    msg.textContent = "連携しました。反映中...";
+    mpWelcome("ログインしました");
   }).catch(function (e) {
     msg.textContent = mpAuthError(e);
   });
 }
 
-// パスワード再設定（§2-4・milliproResetPassword を使う）
+function mpSubmitSignup() {
+  var email = mpRead(["mp-semail", "mp2-email"]);
+  var p1 = mp$("mp-spass1") || mp$("mp2-pass");
+  var p2 = mp$("mp-spass2") || mp$("mp2-pass2");
+  var msg = mp$("mp-msg-signup") || mp$("mp2-msg") || mp$("mp-msg");
+  if (!p1 || !p2 || !msg) return;
+  if (!email || !p1.value) { msg.textContent = "メールとパスワードを入力してください"; return; }
+  if (p1.value !== p2.value) { msg.textContent = "パスワードが一致しません"; return; }
+  // 旧IDにも同期（互換）
+  var oe = mp$("mp2-email");
+  if (oe && !oe.value) oe.value = email;
+  milliproSignup(email, p1.value).then(function () {
+    msg.textContent = "登録しました。反映中...";
+    mpWelcome("登録しました");
+  }).catch(function (e) {
+    msg.textContent = mpAuthError(e);
+  });
+}
+
+function mpOAuthLogin(which) {
+  var msg = mp$("mp-msg-login") || mp$("mp-msg-signup") || mp$("mp-msg");
+  if (!isAuthAvailable()) {
+    var m = "このログイン方法は現在無効です。連携IDをご利用ください";
+    if (msg) msg.textContent = m; else alert(m);
+    return;
+  }
+  var provider = null;
+  try {
+    if (which === "google") provider = new firebase.auth.GoogleAuthProvider();
+    else provider = new firebase.auth.TwitterAuthProvider();
+  } catch (e) {
+    if (msg) msg.textContent = "このログイン方法は無効です";
+    return;
+  }
+  firebase.auth().signInWithPopup(provider).then(function () {
+    mpWelcome("ログインしました");
+  }).catch(function (e) {
+    if (msg) msg.textContent = mpAuthError(e);
+  });
+}
+
+// パスワード再設定（旧mpResetPassword互換＋新ダイアログ用）
 function mpResetPassword() {
-  var email = (document.getElementById("mp-email").value || "").trim();
+  var email = mpRead(["mp-email", "reset-email"]);
   if (!email) { alert("メールアドレスを入力してください"); return; }
   milliproResetPassword(email).then(function () {
     alert("再設定メールを送信しました。メールのリンクからパスワードを再設定してください。");
@@ -500,47 +513,250 @@ function mpResetPassword() {
   });
 }
 
+function mpOpenReset() {
+  var em = mp$("mp-email");
+  var re = mp$("reset-email");
+  if (em && re && em.value && !re.value) re.value = em.value;
+  mpCloseAllAcct();
+  mpOpenAcct("password-reset-dialog");
+}
+
+function mpResetSubmit() {
+  var email = (mp$("reset-email") ? mp$("reset-email").value : "").trim();
+  var msg = mp$("reset-msg");
+  if (!email) { if (msg) msg.textContent = "メールアドレスを入力してください"; return; }
+  milliproResetPassword(email).then(function () {
+    if (msg) msg.textContent = "送信しました。メールをご確認ください";
+  }).catch(function (e) {
+    if (msg) msg.textContent = mpAuthError(e);
+  });
+}
+
+function mpCloseReset() {
+  mpCloseAcct("password-reset-dialog");
+  mpOpenAcct("loginModal");
+}
+
 function mpOpen() {
-  var popup = document.getElementById("login-popup");
-  if (popup) popup.classList.add("open");
+  mpOpenAccount();
 }
 
 function mpClose() {
-  var popup = document.getElementById("login-popup");
-  if (popup) popup.classList.remove("open");
+  mpCloseAllAcct();
+}
+
+function mpOpenAccount() {
+  if (typeof closeMenu === "function") { try { closeMenu(); } catch (e) {} }
+  mpRender(getMilliproUid());
+  mpCloseAllAcct();
+  mpOpenAcct("acctModal");
+}
+
+function mpOpenLogin() {
+  mpCloseAllAcct();
+  var m = mp$("mp-msg-login");
+  if (m) m.textContent = "";
+  mpOpenAcct("loginModal");
+}
+
+function mpOpenSignup() {
+  mpCloseAllAcct();
+  var m = mp$("mp-msg-signup");
+  if (m) m.textContent = "";
+  mpOpenAcct("signupModal");
+}
+
+function mpOpenLinkId() {
+  mpCloseAllAcct();
+  mpOpenAcct("acctModal");
+  setTimeout(function () {
+    var el = mp$("mp-id");
+    if (el) el.focus();
+  }, 100);
+}
+
+function mpStartEdit() {
+  var info = mpProfileInfo();
+  var edit = mp$("mp-account-edit");
+  if (!edit) return;
+  var uid = getMilliproUid();
+  if (!uid) {
+    var locked = mp$("mp-edit-locked");
+    if (locked) locked.style.display = "block";
+    return;
+  }
+  edit.style.display = "block";
+  if (mp$("mp-pname")) mp$("mp-pname").value = info.name || "";
+  if (mp$("mp-pmsg")) mp$("mp-pmsg").value = info.comment || "";
+  if (mp$("mp-picon")) mp$("mp-picon").value = info.icon || "";
+  if (mp$("mp-edit-name")) mp$("mp-edit-name").value = info.name || "";
+  mpUpdatePiconPreview();
+}
+
+function mpCancelEdit() {
+  var edit = mp$("mp-account-edit");
+  if (edit) edit.style.display = "none";
+  var note = mp$("mp-edit-note");
+  if (note) note.textContent = "";
+}
+
+function mpUpdatePiconPreview() {
+  var prev = mp$("mp-picon-preview");
+  var inp = mp$("mp-picon");
+  var prev2 = mp$("mp-edit-icon-preview");
+  if (!prev || !inp) return;
+  var v = inp.value || "";
+  if (v.indexOf("http") === 0 || v.indexOf("data:image/") === 0) {
+    prev.innerHTML = '<img src="' + v.replace(/"/g, "") + '" alt="icon">';
+    if (prev2) prev2.textContent = v;
+  } else if (v) {
+    prev.textContent = v;
+    if (prev2) prev2.textContent = v;
+  } else {
+    var info = mpProfileInfo();
+    renderUserIcon(prev, info);
+  }
+}
+
+function mpPickEmoji(emoji) {
+  var inp = mp$("mp-picon");
+  if (inp) {
+    inp.value = emoji;
+    mpUpdatePiconPreview();
+  }
+}
+
+function mpPickIconFile(input) {
+  var f = input && input.files && input.files[0];
+  if (!f) return;
+  if (f.size > 200 * 1024) {
+    var note = mp$("mp-edit-note");
+    if (note) note.textContent = "画像は200KB以下にしてください";
+    return;
+  }
+  var r = new FileReader();
+  r.onload = function () {
+    var inp = mp$("mp-picon");
+    if (inp) {
+      inp.value = r.result;
+      mpUpdatePiconPreview();
+    }
+  };
+  r.readAsDataURL(f);
+}
+
+function mpSaveProfile() {
+  var note = mp$("mp-edit-note");
+  var uid = getMilliproUid();
+  if (!uid) {
+    if (note) note.textContent = "ログイン後に使えます";
+    return;
+  }
+  var name = mp$("mp-pname") ? mp$("mp-pname").value.trim() : (mp$("mp-edit-name") ? mp$("mp-edit-name").value.trim() : "");
+  var icon = mp$("mp-picon") ? mp$("mp-picon").value.trim() : "";
+  var comment = mp$("mp-pmsg") ? mp$("mp-pmsg").value.trim() : "";
+  if (/公式|運営|ミリプロ|Million/i.test(name)) {
+    if (note) note.textContent = "公式と誤解される名前は使えません";
+    return;
+  }
+  if (note) note.textContent = "保存中...";
+  updateMilliproProfile({ playerName: name, icon: icon, comment: comment }).then(function (okFlag) {
+    try {
+      var ud = JSON.parse(localStorage.getItem("millipro_userdata") || "{}");
+      ud.playerName = name;
+      ud.icon = icon;
+      ud.comment = comment;
+      ud.updatedAt = Date.now();
+      localStorage.setItem("millipro_userdata", JSON.stringify(ud));
+    } catch (e) {}
+    if (note) note.textContent = okFlag ? "保存しました" : "端末に保存しました（クラウド未反映）";
+    mpRender(uid);
+    if (typeof mpRefreshMypage === "function") mpRefreshMypage();
+  });
+}
+
+// ---------- マイページ（モーダル完結） ----------
+
+function mpGameHistory() {
+  try { return JSON.parse(localStorage.getItem("milliGames_history") || "[]"); } catch (e) { return []; }
+}
+
+function mpRefreshMypage() {
+  var box = mp$("mp-mypage-stats");
+  if (!box) return;
+  var info = mpProfileInfo();
+  var history = mpGameHistory();
+  var plays = history.length;
+  var games = {};
+  var best = null;
+  history.forEach(function (h) {
+    if (h && h.game) games[h.game] = (games[h.game] || 0) + 1;
+    if (h && typeof h.score === "number") {
+      if (!best || h.score > best.score) best = h;
+    }
+  });
+  var gameCount = Object.keys(games).length;
+  var html = '<div class="acct-profile">'
+    + '<div class="acct-avatar" id="mp-mypage-icon">?</div>'
+    + '<div><div style="font-size:15px;font-weight:800;">' + escapeHtml(info.name || info.pid || "ゲスト") + '</div>'
+    + '<div style="font-size:12px;color:var(--text-secondary);">' + escapeHtml(info.pid ? "連携ID: " + info.pid : "未連携") + '</div></div>'
+    + "</div>"
+    + '<div class="mp-stat-grid">'
+    + '<div class="mp-stat-card"><div class="mp-stat-num">' + plays + '</div><div class="mp-stat-cap">プレイ回数</div></div>'
+    + '<div class="mp-stat-card"><div class="mp-stat-num">' + gameCount + '</div><div class="mp-stat-cap">遊んだゲーム数</div></div>'
+    + "</div>";
+  if (best) {
+    html += '<div class="mp-stat-row"><span class="mp-stat-label">ベスト: ' + escapeHtml(String(best.game || "")) + '</span><span class="mp-stat-val">' + escapeHtml(String(best.score)) + '</span></div>';
+  }
+  if (info.comment) html += '<div class="mp-stat-row"><span class="mp-stat-label">一言</span></div><p class="acct-hint">' + escapeHtml(info.comment) + '</p>';
+  var names = Object.keys(games).sort().slice(0, 8);
+  if (names.length) {
+    html += '<div class="mp-stat-row"><span class="mp-stat-label">最近遊んだゲーム</span></div><p class="acct-hint">' + names.map(escapeHtml).join(" / ") + "</p>";
+  } else {
+    html += '<p class="acct-hint">まだプレイ履歴がありません。各ゲームをプレイするとここに表示されます。</p>';
+  }
+  html += '<div class="acct-row" style="margin-top:12px;"><button type="button" onclick="mpOpenAccount()">アカウント設定を開く</button></div>'
+    + '<p class="acct-hint" style="text-align:center;">お問い合わせは <a href="https://milli-orbis-portal.pages.dev/contact.html" target="_blank" rel="noopener">こちら（Milli Games枠）</a></p>';
+  box.innerHTML = html;
+  var mi = mp$("mp-mypage-icon");
+  if (mi) renderUserIcon(mi, info);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+  });
+}
+
+function mpOpenMypage() {
+  if (typeof closeMenu === "function") { try { closeMenu(); } catch (e) {} }
+  mpCloseAllAcct();
+  mpRefreshMypage();
+  mpOpenAcct("mypageModal");
 }
 
 // ---------- 連携案内バナー（ログイン任意・§2-4） ----------
 
 // 未ログイン & 連携ID未設定ならバナーを表示（ページ表示時に毎回判定。あとで閉じても次回また出る）
 function mpRefreshBanner() {
-  var b = document.getElementById("mp-banner");
+  var b = mp$("mp-banner");
   if (!b) return;
   var connected = (isAuthAvailable() && getMilliproUid()) || !!getMilliproPlayerId();
   b.style.display = connected ? "none" : "flex";
 }
 
 function mpHideBanner() {
-  var b = document.getElementById("mp-banner");
+  var b = mp$("mp-banner");
   if (b) b.style.display = "none";
 }
 
 // 「連携する」→ アカウント連携UI（モーダル）を開いて案内する
-function mpOpenAccount() {
-  var popup = document.getElementById("login-popup");
-  if (popup) {
-    mpOpen();
-    return;
-  }
-  var el = document.getElementById("mp-account");
-  if (el) {
-    el.style.display = "block";
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
+function mpOpenAccountCompat() {
+  mpOpenAccount();
 }
 
 function mpLogout() {
-  milliproLogout().then(mpRender);
+  milliproLogout().then(function () { mpRender(null); mpRefreshBanner(); });
 }
 
 function mpCopyId() {
@@ -560,41 +776,16 @@ function mpCopyId() {
 }
 
 function mpSetId() {
-  var v = document.getElementById("mp-id").value.trim();
+  var el = mp$("mp-id");
+  var v = el ? el.value.trim() : "";
   if (!v) return;
   setMilliproPlayerId(v);
   mpRender(getMilliproUid());
   mpRefreshBanner();
-  alert("連携IDを保存しました: " + v);
-}
-
-function mpUpdateLinkedProviders() {
-  var el = document.getElementById("mp-linked-providers");
-  if (!el) return;
-  try {
-    var providers = typeof getLinkedProviders === 'function' ? getLinkedProviders() : [];
-    // getLinkedProviders is async in chronicle (returns Promise), but local old version may be sync. Handle both.
-    if (providers && typeof providers.then === 'function') {
-      providers.then(function(p){ el.textContent = p && p.length ? '連携: ' + p.join(', ') : '連携: メールのみ'; });
-    } else {
-      el.textContent = providers && providers.length ? '連携: ' + providers.join(', ') : '連携: メールのみ';
-    }
-  } catch (e) { el.textContent = ''; }
+  mpWelcome("連携IDを保存しました");
 }
 
 initFirebase();
-
-// リダイレクトログインの結果を回収（X/Googleでリダイレクトした場合のエラー表示）
-try {
-  if (typeof consumeMilliproRedirectResult === 'function') {
-    consumeMilliproRedirectResult().catch(function(e){
-      var msg = typeof oauthErrorMessage === 'function' ? oauthErrorMessage(e) : String(e);
-      var m = document.getElementById('mp-msg');
-      if (m) m.textContent = msg;
-      else alert(msg);
-    });
-  }
-} catch (e) {}
 
 // 画面初期化時に1回呼ぶ（auth 未設定でも mpRender(null) になるだけで安全）
 onMilliproAuth(function (uid) {
@@ -609,26 +800,34 @@ onMilliproAuth(function (uid) {
   }
 });
 
-if (document.getElementById("mp-popup-close")) {
-  document.getElementById("mp-popup-close").addEventListener("click", function () {
-    mpClose();
-  });
-}
+document.addEventListener("click", function (e) {
+  var t = e.target;
+  if (t && t.dataset && t.dataset.close) {
+    mpCloseAcct(t.dataset.close);
+    return;
+  }
+  if (t && t.classList && t.classList.contains("acct-overlay")) {
+    t.classList.remove("open");
+  }
+});
+
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") mpCloseAllAcct();
+});
 
 // フォームのEnterキーで送信
 (function () {
-  var le = document.getElementById("mp-email");
-  var lp = document.getElementById("mp-pass");
-  if (le && lp) {
-    le.addEventListener("keydown", function (e) { if (e.key === "Enter") mpSubmit(false); });
-    lp.addEventListener("keydown", function (e) { if (e.key === "Enter") mpSubmit(false); });
+  function bindEnter(id, fn) {
+    var el = mp$(id);
+    if (el) el.addEventListener("keydown", function (e) { if (e.key === "Enter") fn(); });
   }
-  var ne = document.getElementById("mp2-email");
-  var np = document.getElementById("mp2-pass");
-  var np2 = document.getElementById("mp2-pass2");
-  if (ne && np && np2) {
-    [ne, np, np2].forEach(function (inp) {
-      inp.addEventListener("keydown", function (e) { if (e.key === "Enter") mpSubmit(true); });
-    });
-  }
+  bindEnter("mp-email", function () { mpSubmitLogin(); });
+  bindEnter("mp-pass", function () { mpSubmitLogin(); });
+  bindEnter("mp-semail", function () { mpSubmitSignup(); });
+  bindEnter("mp-spass1", function () { mpSubmitSignup(); });
+  bindEnter("mp-spass2", function () { mpSubmitSignup(); });
+  bindEnter("reset-email", function () { mpResetSubmit(); });
+  bindEnter("mp-id", function () { mpSetId(); });
+  var oldClose = mp$("mp-popup-close");
+  if (oldClose) oldClose.addEventListener("click", function () { mpClose(); });
 })();

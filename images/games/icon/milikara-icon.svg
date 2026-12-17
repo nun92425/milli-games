@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#251033"/>
+      <stop offset="0.55" stop-color="#3a123f"/>
+      <stop offset="1" stop-color="#671a3f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.62">
+      <stop offset="0" stop-color="#ff8a3d" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#ff4f9a" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ff4f9a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ffd166"/>
+      <stop offset="0.45" stop-color="#ff8a3d"/>
+      <stop offset="1" stop-color="#ff3d6e"/>
+    </linearGradient>
+    <linearGradient id="mic" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#fffaf2"/>
+      <stop offset="0.6" stop-color="#ffe9d6"/>
+      <stop offset="1" stop-color="#ffc9b5"/>
+    </linearGradient>
+    <linearGradient id="grille" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffc247"/>
+      <stop offset="1" stop-color="#ff7a3d"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="236" r="196" fill="url(#glow)"/>
+
+  <g opacity="0.28" fill="none" stroke="#ffb09a" stroke-width="2">
+    <circle cx="256" cy="256" r="172"/>
+    <circle cx="256" cy="256" r="146" stroke-dasharray="3 13"/>
+  </g>
+
+  <path d="M256 70c34 50 16 78 46 103 22 19 53 26 53 67 0 62-47 104-99 104s-99-42-99-104c0-41 31-48 53-67 30-25 12-53 46-103Z"
+        fill="url(#flame)" opacity="0.95"/>
+  <path d="M256 132c18 30 8 48 25 65 15 15 31 20 31 45 0 38-26 63-56 63s-56-25-56-63c0-25 16-30 31-45 17-17 7-35 25-65Z"
+        fill="#ffe9a8" opacity="0.38" filter="url(#soft)"/>
+
+  <g transform="rotate(-14 256 268)">
+    <rect x="211" y="156" width="90" height="176" rx="45" fill="url(#mic)"/>
+    <rect x="222" y="169" width="68" height="98" rx="34" fill="url(#grille)"/>
+    <g stroke="#7a2a2a" stroke-opacity="0.42" stroke-width="3">
+      <path d="M232 184h48M228 200h56M226 216h60M228 232h56M232 248h48"/>
+      <path d="M244 172v94M262 172v94M280 172v94" stroke-opacity="0.2"/>
+    </g>
+    <path d="M211 256h90" stroke="#d98a58" stroke-width="3" opacity="0.55"/>
+    <rect x="245" y="322" width="22" height="44" rx="11" fill="#ffb3a0"/>
+    <path d="M196 338c0 47 27 76 60 76s60-29 60-76" fill="none" stroke="#ffd6c7" stroke-width="12" stroke-linecap="round"/>
+    <path d="M256 414v28" stroke="#ffd6c7" stroke-width="12" stroke-linecap="round"/>
+    <path d="M224 454h64" stroke="#ff8a3d" stroke-width="12" stroke-linecap="round"/>
+  </g>
+
+  <g fill="#ffd166">
+    <path d="M108 176c18-6 30-2 38 12-16 0-28 5-38-12Z" opacity="0.9"/>
+    <path d="M402 214c-17 8-26 20-24 36 15-7 26-18 24-36Z" opacity="0.72"/>
+  </g>
+  <g fill="#ff8a3d" opacity="0.9">
+    <circle cx="118" cy="214" r="6"/>
+    <circle cx="392" cy="166" r="9"/>
+    <circle cx="402" cy="300" r="5"/>
+    <circle cx="112" cy="308" r="4"/>
+  </g>
+
+  <path d="M256 476c-21 0-38-17-38-38s17-38 38-38 38 17 38 38-17 38-38 38Z" fill="#ff4f9a" opacity="0.2"/>
+</svg>

@@ -179,11 +179,11 @@ window.addEventListener("beforeinstallprompt", function (e) {
 const games = [
   {
     id: 11,
-    title: "ミリカラ",
-    description: "ミリプロ楽曲で歌おう！\n\nマイクで音程を判定するWebカラオケ。カウィバウィボなど公式インストで採点＆シェアしよう。\nオフセット調整やガイド表示で誰でも楽しめる！",
+    title: "ミリカラ！",
+    description: "音ノ瀬らこ「ボルケーの！」を歌って採点しよう。\n\nマイクに向かって歌うだけ。音程の正確さとコンボでスコアが決まる。\nマイクなしでも音程の練習モードで遊べます。\n\n歌って、決めて、シェアしよう。",
     image: "images/games/icon/milikara-icon.png",
-    points: 150,
-    exp: "x1.3",
+    points: 120,
+    exp: "x1.2",
     tags: ["おすすめ", "新着"],
     link: "games/milikara.html",
     devOnly: true
@@ -833,9 +833,10 @@ el.indicators.addEventListener("click", function (e) {
 // 全ゲーム画面切り替え
 function renderAllGamesTable() {
   var filter = state.allGamesFilter;
+  var visibleGames = getFilteredGames();
   var filtered = filter === "すべて"
-    ? games
-    : games.filter(function (g) { return g.tags.indexOf(filter) !== -1; });
+    ? visibleGames
+    : visibleGames.filter(function (g) { return g.tags.indexOf(filter) !== -1; });
   var html = "";
   for (var i = 0; i < filtered.length; i++) {
     html += createCardHTML(filtered[i]);
@@ -910,6 +911,7 @@ for (var i = 0; i < el.menuPopupBtns.length; i++) {
   (function (btn) {
     btn.addEventListener("click", function () {
       var section = btn.getAttribute("data-section");
+      if (!section) return;
       var title = "";
       var content = "";
       if (section === "news") {
@@ -1118,9 +1120,35 @@ window.addEventListener("resize", function () {
 });
 
 // ============================================
+// お正月装飾（花びら）
+// ============================================
+function initNewYearDecoration() {
+  if (!document.documentElement.classList.contains("newyear-2027")) return;
+
+  var layer = document.querySelector("#newyear-decor .ny-petals");
+  if (!layer) return;
+
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) return;
+
+  var count = window.innerWidth < 600 ? 8 : 14;
+  for (var i = 0; i < count; i++) {
+    var petal = document.createElement("span");
+    petal.className = "ny-petal";
+    petal.style.left = (Math.random() * 100).toFixed(1) + "%";
+    petal.style.animationDuration = (9 + Math.random() * 8).toFixed(1) + "s";
+    petal.style.animationDelay = (-Math.random() * 12).toFixed(1) + "s";
+    petal.style.setProperty("--ny-drift", (Math.random() * 90 - 45).toFixed(0) + "px");
+    petal.style.setProperty("--ny-scale", (0.55 + Math.random() * 0.65).toFixed(2));
+    layer.appendChild(petal);
+  }
+}
+
+// ============================================
 // 初期化
 // ============================================
 (function init() {
+  initNewYearDecoration();
   generateCards();
   updateCarousel(0, false);
   startAutoPlay();
